@@ -1,6 +1,6 @@
 # CLI Usage
 
-Both `validate` and `fix` commands provide color-coded output with consistent formatting to help you quickly identify issues and track progress. Messages use standardized colors (errors in red, warnings in yellow, success in green, etc.) and contextual emoji indicators for improved readability.
+The `validate`, `fix`, and `check` commands provide color-coded output with consistent formatting to help you quickly identify issues and track progress. Messages use standardized colors (errors in red, warnings in yellow, success in green, etc.) and contextual emoji indicators for improved readability.
 
 ## Validate Command
 
@@ -85,9 +85,28 @@ npx docs-coderef fix --auto --backup
 npx docs-coderef fix --dry-run --verbose
 ```
 
+## Check Command
+
+Check that references point to things that exist (symbols in code, sentences, anchors and
+sections in documents). It reads `references` from the configuration; see
+[Reference Check](reference-check.md).
+
+```bash
+npx docs-coderef check
+```
+
+### Options
+
+- `--json`: Print the whole result (references, failures, exclusions) as JSON
+- `--verbose`, `-v`: Also list passing references and how each path was resolved
+
+The output always lists excluded failures with their reasons, and exclusions that removed
+nothing.
+
 ## Exit Codes
 
-Both commands return appropriate exit codes:
+All commands return appropriate exit codes:
 
 - `0`: Success (no errors found or all fixes applied)
-- `1`: Errors found (validate) or fixes failed (fix)
+- `1`: Errors found (validate, check), fixes failed (fix), or the check could not run (check:
+  invalid configuration or no reference kind configured)
