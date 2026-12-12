@@ -94,11 +94,11 @@ function findClassByName(ast: TSESTree.Program, className: string): TSESTree.Cla
         if (Array.isArray(value)) {
           value.forEach((child) => {
             if (child && typeof child === 'object' && 'type' in child) {
-              visit(child as TSESTree.Node);
+              visit(child);
             }
           });
         } else if ('type' in value) {
-          visit(value as TSESTree.Node);
+          visit(value);
         }
       }
     }
