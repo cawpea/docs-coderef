@@ -44,12 +44,12 @@ function findClassNode(fileContent: string, className: string): TSESTree.ClassDe
         if (Array.isArray(value)) {
           for (const child of value) {
             if (child && typeof child === 'object' && 'type' in child) {
-              const found = visit(child as TSESTree.Node);
+              const found = visit(child);
               if (found) return found;
             }
           }
         } else if ('type' in value) {
-          const found = visit(value as TSESTree.Node);
+          const found = visit(value);
           if (found) return found;
         }
       }

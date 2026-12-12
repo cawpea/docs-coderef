@@ -174,7 +174,7 @@ function mergeConfigs(
   return {
     ...defaultConfig,
     ...merged,
-  } as CodeRefConfig;
+  };
 }
 
 /**
