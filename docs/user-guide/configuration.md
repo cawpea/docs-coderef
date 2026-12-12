@@ -103,6 +103,42 @@ The tool loads configuration from multiple sources with the following precedence
 }
 ```
 
+#### `references`
+
+- **Type**: `object` (optional)
+- **Default**: `undefined`
+- **Description**: Configuration of the reference check (`docs-coderef check`). When set in
+  several sources, its fields are merged one level deep (arrays are replaced, not concatenated).
+  See [Reference Check](reference-check.md) for every option.
+
+```json
+{
+  "references": {
+    "presets": ["ja-code-symbol", "ja-doc-pointer"],
+    "sources": ["docs/**/*.md", "src/**/*.ts"],
+    "targets": ["src/**/*.ts", "infra/**/*.tf"],
+    "kinds": [],
+    "exclusions": [
+      {
+        "target": "src/run.ts",
+        "symbol": "oldFunction",
+        "reason": "Removal record"
+      }
+    ]
+  }
+}
+```
+
+| Field        | Default                   | Description                                                         |
+| ------------ | ------------------------- | ------------------------------------------------------------------- |
+| `presets`    | `[]`                      | Built-in sets of reference kinds                                    |
+| `kinds`      | `[]`                      | Additional reference kinds (`symbol`, `quote`, `anchor`, `section`) |
+| `sources`    | `["<docsDir>/**/*.md"]`   | Files whose references are checked (globs)                          |
+| `targets`    | all resolvable extensions | Files a symbol reference may resolve to (globs)                     |
+| `exclusions` | `[]`                      | Failing references to exclude; each needs a `reason`                |
+
+`ignoreFile` and `ignorePatterns` also apply to the reference check.
+
 ### Fix Command Configuration (CodeRefFixConfig)
 
 The `fix` command extends the base configuration with additional options:

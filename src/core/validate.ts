@@ -16,6 +16,7 @@ import {
   extractLinesFromFile,
   searchCodeInFile,
 } from '@/utils/code-comparison';
+import { getCodeBlockRanges, isInsideRanges } from '@/utils/code-ranges';
 import { associateCodeBlocksWithRefs } from '@/utils/markdown';
 import type { CodeRef, CodeRefError } from '@/utils/types';
 import { loadConfig, type CodeRefConfig } from '@/config';
@@ -48,94 +49,6 @@ export function findMarkdownFiles(dir: string): string[] {
 }
 
 /**
- * Detect code block and inline code ranges
- */
-function getCodeBlockRanges(content: string): { start: number; end: number }[] {
-  const ranges: { start: number; end: number }[] = [];
-
-  // Find all backtick sequences (3 or more consecutive backticks)
-  const backtickSequences: { position: number; length: number }[] = [];
-  let i = 0;
-
-  while (i < content.length) {
-    if (content[i] === '`') {
-      const start = i;
-      let count = 0;
-
-      // Count consecutive backticks
-      while (i < content.length && content[i] === '`') {
-        count++;
-        i++;
-      }
-
-      // Only consider sequences of 3 or more backticks as code block delimiters
-      if (count >= 3) {
-        backtickSequences.push({ position: start, length: count });
-      }
-    } else {
-      i++;
-    }
-  }
-
-  // Pair up backtick sequences with matching lengths
-  const used = new Set<number>();
-
-  for (let i = 0; i < backtickSequences.length; i++) {
-    if (used.has(i)) continue;
-
-    const opening = backtickSequences[i];
-
-    // Find the next sequence with the same length
-    for (let j = i + 1; j < backtickSequences.length; j++) {
-      if (used.has(j)) continue;
-
-      const closing = backtickSequences[j];
-
-      if (opening.length === closing.length) {
-        // Found a matching pair
-        ranges.push({
-          start: opening.position,
-          end: closing.position + closing.length,
-        });
-        used.add(i);
-        used.add(j);
-        break;
-      }
-    }
-  }
-
-  // Handle unclosed code blocks (sequences without a matching pair)
-  for (let i = 0; i < backtickSequences.length; i++) {
-    if (!used.has(i)) {
-      ranges.push({
-        start: backtickSequences[i].position,
-        end: content.length,
-      });
-    }
-  }
-
-  // Inline code (single backticks)
-  const inlineCodePattern = /`[^`\n]+?`/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = inlineCodePattern.exec(content)) !== null) {
-    ranges.push({
-      start: match.index,
-      end: match.index + match[0].length,
-    });
-  }
-
-  return ranges;
-}
-
-/**
- * Check if position is inside code block or inline code
- */
-function isInsideCodeBlock(position: number, ranges: { start: number; end: number }[]): boolean {
-  return ranges.some((range) => position >= range.start && position < range.end);
-}
-
-/**
  * Extract CODE_REF comments
  */
 export function extractCodeRefs(content: string, filePath: string): CodeRef[] {
@@ -149,7 +62,7 @@ export function extractCodeRefs(content: string, filePath: string): CodeRef[] {
     const [fullMatch, refPath, symbolPath, startLine, endLine] = match;
 
     // Exclude CODE_REFs inside code blocks or inline code (for sample display)
-    if (isInsideCodeBlock(match.index, codeBlockRanges)) {
+    if (isInsideRanges(match.index, codeBlockRanges)) {
       continue;
     }
 
