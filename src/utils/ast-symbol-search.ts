@@ -7,6 +7,11 @@ import * as path from 'path';
 import { parse as parseTypeScript } from '@typescript-eslint/typescript-estree';
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
 
+import {
+  lookupDeclaration,
+  type DeclarationEntry,
+  type DeclarationLookup,
+} from '@/utils/declaration-lookup';
 import type { SymbolMatch } from '@/utils/types';
 
 /**
@@ -351,4 +356,193 @@ export function selectBestSymbolMatch(
  */
 export function clearASTCache(): void {
   astCache.clear();
+}
+
+/**
+ * Name of a property key, or null for computed keys.
+ */
+function keyName(key: TSESTree.Node | null | undefined): string | null {
+  if (!key) return null;
+  if (key.type === 'Identifier' || key.type === 'PrivateIdentifier') return key.name;
+  if (key.type === 'Literal' && (typeof key.value === 'string' || typeof key.value === 'number')) {
+    return String(key.value);
+  }
+  return null;
+}
+
+/**
+ * Names bound by a destructuring pattern.
+ */
+function boundNames(pattern: TSESTree.Node): { name: string; line: number }[] {
+  const out: { name: string; line: number }[] = [];
+
+  function visit(node: TSESTree.Node | null): void {
+    if (!node) return;
+    switch (node.type) {
+      case 'Identifier':
+        out.push({ name: node.name, line: node.loc.start.line });
+        break;
+      case 'ObjectPattern':
+        for (const prop of node.properties) {
+          visit(prop.type === 'Property' ? prop.value : prop.argument);
+        }
+        break;
+      case 'ArrayPattern':
+        node.elements.forEach((element) => visit(element));
+        break;
+      case 'RestElement':
+        visit(node.argument);
+        break;
+      case 'AssignmentPattern':
+        visit(node.left);
+        break;
+      default:
+        break;
+    }
+  }
+
+  visit(pattern);
+  return out;
+}
+
+const SKIPPED_KEYS = new Set(['parent', 'loc', 'range', 'type']);
+
+/**
+ * List every declaration of a TypeScript/JavaScript file as a name path.
+ *
+ * Unlike {@link findSymbolInAST}, this looks at the whole file: functions, classes,
+ * interfaces, type aliases, enums, namespaces and variables at any depth, class and
+ * interface members, enum members, and (as weak entries) object literal keys and
+ * imported names.
+ */
+export function collectTypeScriptDeclarations(
+  fileContent: string,
+  filePath: string
+): DeclarationEntry[] {
+  const ext = path.extname(filePath).toLowerCase();
+  const ast = parseTypeScript(fileContent, {
+    loc: true,
+    range: true,
+    jsx: ext !== '.ts' && ext !== '.mts' && ext !== '.cts',
+  });
+  const entries: DeclarationEntry[] = [];
+
+  function add(scope: string[], name: string, line: number, weak = false): string[] {
+    const declared = [...scope, name];
+    entries.push({ path: declared, line, ...(weak ? { weak } : {}) });
+    return declared;
+  }
+
+  function visitChildren(node: TSESTree.Node, scope: string[]): void {
+    for (const key of Object.keys(node)) {
+      if (SKIPPED_KEYS.has(key)) continue;
+      const value = (node as unknown as Record<string, unknown>)[key];
+      if (Array.isArray(value)) {
+        for (const child of value) {
+          if (child && typeof child === 'object' && 'type' in child) {
+            visit(child as TSESTree.Node, scope);
+          }
+        }
+      } else if (value && typeof value === 'object' && 'type' in value) {
+        visit(value as TSESTree.Node, scope);
+      }
+    }
+  }
+
+  function visit(node: TSESTree.Node, scope: string[]): void {
+    const line = node.loc.start.line;
+
+    switch (node.type) {
+      case 'FunctionDeclaration':
+      case 'TSDeclareFunction':
+      case 'ClassDeclaration':
+      case 'ClassExpression':
+      case 'TSInterfaceDeclaration':
+      case 'TSTypeAliasDeclaration':
+      case 'TSEnumDeclaration':
+        if (node.id) {
+          visitChildren(node, add(scope, node.id.name, line));
+          return;
+        }
+        break;
+      case 'TSModuleDeclaration':
+        if (node.id.type === 'Identifier') {
+          visitChildren(node, add(scope, node.id.name, line));
+          return;
+        }
+        break;
+      case 'VariableDeclarator':
+        if (node.id.type === 'Identifier') {
+          const declared = add(scope, node.id.name, line);
+          if (node.init) visit(node.init, declared);
+        } else {
+          for (const bound of boundNames(node.id)) add(scope, bound.name, bound.line);
+          if (node.init) visit(node.init, scope);
+        }
+        return;
+      case 'MethodDefinition':
+      case 'PropertyDefinition':
+      case 'TSAbstractMethodDefinition':
+      case 'TSAbstractPropertyDefinition':
+      case 'TSPropertySignature':
+      case 'TSMethodSignature': {
+        const name = node.computed ? null : keyName(node.key);
+        if (name !== null) {
+          visitChildren(node, add(scope, name, line));
+          return;
+        }
+        break;
+      }
+      case 'TSEnumMember': {
+        const name = keyName(node.id);
+        if (name !== null) {
+          visitChildren(node, add(scope, name, line));
+          return;
+        }
+        break;
+      }
+      case 'Property': {
+        const name = node.computed ? null : keyName(node.key);
+        if (name !== null) {
+          visit(node.value, add(scope, name, line, true));
+          return;
+        }
+        break;
+      }
+      case 'ImportSpecifier':
+      case 'ImportDefaultSpecifier':
+      case 'ImportNamespaceSpecifier':
+        // An imported name is a binding of this file, but not declared here.
+        add(scope, node.local.name, line, true);
+        return;
+      case 'ObjectPattern':
+      case 'ArrayPattern':
+        // Destructuring targets are not declarations of their keys.
+        return;
+      default:
+        break;
+    }
+
+    visitChildren(node, scope);
+  }
+
+  visit(ast, []);
+  return entries;
+}
+
+/**
+ * Look up a symbol in a TypeScript/JavaScript file.
+ *
+ * `symbol` is a name (`foo`) or a qualified name (`ClassName#method`, `ClassName.method`,
+ * `obj.key.nested`). See {@link lookupDeclaration} for how found / ambiguous is decided.
+ */
+export function findDeclarationsByName(
+  fileContent: string,
+  filePath: string,
+  symbol: string
+): DeclarationLookup {
+  return lookupDeclaration(
+    collectTypeScriptDeclarations(fileContent, filePath),
+    symbol.split(/[.#]/)
+  );
 }

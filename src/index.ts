@@ -34,7 +34,35 @@ export {
   type CodeRefFixConfig,
   type PartialCodeRefConfig,
   type PartialCodeRefFixConfig,
+  type ReferenceCheckConfig,
+  type ReferenceExclusion,
+  type ReferenceKindConfig,
+  type SymbolKindConfig,
+  type QuoteKindConfig,
+  type AnchorKindConfig,
+  type SectionKindConfig,
 } from '@/config';
+
+// Reference check (existence of what references point to)
+export {
+  checkReferences,
+  DEFAULT_TARGETS,
+  PRESET_NAMES,
+  BUILTIN_RESOLVERS,
+  collectHclDeclarations,
+  collectYamlDeclarations,
+  type CheckReferencesOptions,
+  type ExcludedFinding,
+  type Finding,
+  type FindingCode,
+  type PathResolution,
+  type RefCheckResult,
+  type Reference,
+  type ReferenceKind,
+  type SourceFile,
+  type SymbolLookup,
+  type SymbolResolver,
+} from '@/refcheck';
 
 // Types
 export type {
@@ -54,7 +82,15 @@ export {
   findSymbolInAST,
   parseSymbolPath,
   selectBestSymbolMatch,
+  findDeclarationsByName,
+  collectTypeScriptDeclarations,
 } from '@/utils/ast-symbol-search';
+
+export {
+  lookupDeclaration,
+  type DeclarationEntry,
+  type DeclarationLookup,
+} from '@/utils/declaration-lookup';
 
 export {
   compareCodeContent,

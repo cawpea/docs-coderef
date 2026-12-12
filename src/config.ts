@@ -12,6 +12,109 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /**
+ * Exclusion of a single failing reference from the reference check (`docs-coderef check`).
+ *
+ * Use it for references that name something on purpose although it no longer exists
+ * (for example, a document that records a removal). Every exclusion needs a `reason`,
+ * and every reference it removes is still listed in the output.
+ */
+export interface ReferenceExclusion {
+  /** Resolved path of the referenced file (glob allowed). Used together with `symbol`. */
+  target?: string;
+  /** Symbol name as written in the reference. Used together with `target`. */
+  symbol?: string;
+  /** ID of a named reference (`@ref:<id>`). */
+  ref?: string;
+  /** Limit the exclusion to references written in these source files (glob). */
+  from?: string;
+  /** Why this reference is excluded. Required. */
+  reason: string;
+}
+
+/**
+ * Reference written as `path` + `symbol` (docs → code). Matched with a regular expression
+ * that has the named groups `path` and `symbol`.
+ */
+export interface SymbolKindConfig {
+  kind: 'symbol';
+  pattern: string;
+  flags?: string;
+  /** Source files (glob) this kind applies to. Default: all sources. */
+  include?: string[];
+  /** Ignore matches inside fenced code blocks (default: true). */
+  skipFencedCode?: boolean;
+}
+
+/**
+ * Reference written as a document path followed by a quoted sentence (code/docs → docs).
+ */
+export interface QuoteKindConfig {
+  kind: 'quote';
+  /** Document path. Default: `<docsDir>/<file>.md`. */
+  docPathPattern?: string;
+  /** Relative link read only from sources inside docsDir. Group 1 is the file name. */
+  relativeLinkPattern?: string;
+  /** What may appear between the path and the opening quote. */
+  gapPattern?: string;
+  quoteOpen?: string;
+  quoteClose?: string;
+  /** Mark of a section number (used to detect quotes that only point by section). */
+  sectionMark?: string;
+  include?: string[];
+}
+
+/**
+ * Named reference (`@ref:<id>`) and its anchor (`<a id="<id>"></a>`).
+ */
+export interface AnchorKindConfig {
+  kind: 'anchor';
+  /** Group 1 is the ID. */
+  anchorPattern?: string;
+  /** Group 1 is the ID. */
+  refPattern?: string;
+  /** File extensions that may hold anchors. Default: [".md"]. */
+  anchorExtensions?: string[];
+  include?: string[];
+}
+
+/**
+ * Reference written as a document path and a section number on the same line.
+ */
+export interface SectionKindConfig {
+  kind: 'section';
+  docPathPattern?: string;
+  /** Group 1 is the section number. */
+  sectionPattern?: string;
+  /** Group 1 is the heading number. */
+  headingPattern?: string;
+  /** Read only sources outside docsDir (default: true). */
+  outsideDocsDirOnly?: boolean;
+  include?: string[];
+}
+
+export type ReferenceKindConfig =
+  | SymbolKindConfig
+  | QuoteKindConfig
+  | AnchorKindConfig
+  | SectionKindConfig;
+
+/**
+ * Configuration of the reference check (`docs-coderef check`)
+ */
+export interface ReferenceCheckConfig {
+  /** Files (glob) whose references are checked. */
+  sources?: string[];
+  /** Files (glob) that symbol references may resolve to. */
+  targets?: string[];
+  /** Built-in sets of reference kinds, e.g. "ja-doc-pointer", "ja-code-symbol". */
+  presets?: string[];
+  /** Additional reference kinds. */
+  kinds?: ReferenceKindConfig[];
+  /** Failing references to exclude (each needs a reason). */
+  exclusions?: ReferenceExclusion[];
+}
+
+/**
  * Base configuration for CODE_REF validation
  */
 export interface CodeRefConfig {
@@ -44,6 +147,11 @@ export interface CodeRefConfig {
    * Specific files or directories to validate (relative to docsDir)
    */
   targets?: string[];
+
+  /**
+   * Reference check configuration (`docs-coderef check`)
+   */
+  references?: ReferenceCheckConfig;
 }
 
 /**
@@ -171,9 +279,19 @@ function mergeConfigs(
     }
   }
 
+  // `references` is merged one level deeper so that a partial programmatic value
+  // does not drop the rest of the file configuration. Arrays are replaced, not concatenated.
+  let references: ReferenceCheckConfig | undefined;
+  for (const config of configs) {
+    if (config?.references) {
+      references = { ...references, ...config.references };
+    }
+  }
+
   return {
     ...defaultConfig,
     ...merged,
+    ...(references ? { references } : {}),
   };
 }
 
@@ -199,6 +317,67 @@ function validateConfig(config: CodeRefConfig): void {
   // Ensure docsDir is not absolute
   if (path.isAbsolute(config.docsDir)) {
     throw new Error('docsDir must be a relative path');
+  }
+
+  if (config.references) {
+    validateReferenceConfig(config.references);
+  }
+}
+
+const KNOWN_KINDS = new Set(['symbol', 'quote', 'anchor', 'section']);
+
+function assertRegExp(source: string | undefined, flags: string | undefined, where: string): void {
+  if (source === undefined) return;
+  try {
+    new RegExp(source, flags);
+  } catch (error) {
+    throw new Error(
+      `${where} is not a valid regular expression: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+}
+
+/**
+ * Validate the reference check configuration
+ */
+function validateReferenceConfig(references: ReferenceCheckConfig): void {
+  for (const [index, exclusion] of (references.exclusions ?? []).entries()) {
+    const where = `references.exclusions[${index}]`;
+    if (typeof exclusion.reason !== 'string' || exclusion.reason.trim() === '') {
+      throw new Error(`${where}: "reason" is required`);
+    }
+    const bySymbol = exclusion.target !== undefined && exclusion.symbol !== undefined;
+    const byRef = exclusion.ref !== undefined;
+    if (bySymbol === byRef) {
+      throw new Error(`${where}: specify either "target" and "symbol", or "ref"`);
+    }
+  }
+
+  for (const [index, kind] of (references.kinds ?? []).entries()) {
+    const where = `references.kinds[${index}]`;
+    if (!KNOWN_KINDS.has(kind.kind)) {
+      throw new Error(`${where}: unknown kind "${String(kind.kind)}"`);
+    }
+    if (kind.kind === 'symbol') {
+      if (typeof kind.pattern !== 'string' || kind.pattern === '') {
+        throw new Error(`${where}: "pattern" is required for the symbol kind`);
+      }
+      assertRegExp(kind.pattern, kind.flags, `${where}.pattern`);
+      if (!kind.pattern.includes('(?<path>') || !kind.pattern.includes('(?<symbol>')) {
+        throw new Error(`${where}.pattern must have the named groups "path" and "symbol"`);
+      }
+    } else if (kind.kind === 'quote') {
+      assertRegExp(kind.docPathPattern, undefined, `${where}.docPathPattern`);
+      assertRegExp(kind.relativeLinkPattern, undefined, `${where}.relativeLinkPattern`);
+      assertRegExp(kind.gapPattern, undefined, `${where}.gapPattern`);
+    } else if (kind.kind === 'anchor') {
+      assertRegExp(kind.anchorPattern, undefined, `${where}.anchorPattern`);
+      assertRegExp(kind.refPattern, undefined, `${where}.refPattern`);
+    } else {
+      assertRegExp(kind.docPathPattern, undefined, `${where}.docPathPattern`);
+      assertRegExp(kind.sectionPattern, undefined, `${where}.sectionPattern`);
+      assertRegExp(kind.headingPattern, undefined, `${where}.headingPattern`);
+    }
   }
 }
 

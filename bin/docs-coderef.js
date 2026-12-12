@@ -41,4 +41,17 @@ program
     await main(args);
   });
 
+program
+  .command('check')
+  .description('Check that references point to things that exist (see "references" in the config)')
+  .option('--json', 'Print the result as JSON')
+  .option('-v, --verbose', 'Also list passing references')
+  .action((options) => {
+    const { main } = require('../dist/cli/check.js');
+    const args = [];
+    if (options.json) args.push('--json');
+    if (options.verbose) args.push('--verbose');
+    main(args);
+  });
+
 program.parse();
