@@ -1,0 +1,17 @@
+{
+  "projectRoot": ".",
+  "docsDir": "docs",
+  "references": {
+    "presets": ["ja-code-symbol", "ja-doc-pointer"],
+    "sources": ["docs/**/*.md", "src/**/*.ts", "infra/**/*.tf"],
+    "targets": ["src/**/*.ts", "infra/**/*.tf"],
+    "exclusions": [
+      {
+        "target": "src/runner.ts",
+        "symbol": "legacyRun",
+        "from": "docs/history.md",
+        "reason": "legacyRun was removed; docs/history.md records the removal"
+      }
+    ]
+  }
+}

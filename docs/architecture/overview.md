@@ -10,9 +10,28 @@
 
 The project is organized into three main directories under `src/`:
 
-- `cli/`: Command-line interface implementations (validate.ts, fix.ts)
+- `cli/`: Command-line interface implementations (validate.ts, fix.ts, check.ts)
 - `core/`: Core validation and fixing logic
+- `refcheck/`: Reference check (`docs-coderef check`), independent of the CODE_REF logic
 - `utils/`: Shared utility functions
+
+## Reference Check (src/refcheck/)
+
+The reference check only asks whether what a reference points to exists. It never copies
+content between files, and it never writes files.
+
+- `check.ts`: entry point (`checkReferences`). Collects sources and targets, runs each
+  configured kind, applies exclusions, and sorts the result (deterministic).
+- `presets.ts`: built-in presets and the defaults of each kind.
+- `kinds/`: extraction and verification per kind (`symbol`, `quote`, `anchor`, `section`).
+- `path-resolution.ts`: short path resolution (exact → same paragraph → suffix).
+- `resolvers/`: symbol resolvers by extension (TypeScript/JavaScript through
+  `collectTypeScriptDeclarations` in `utils/ast-symbol-search.ts`, HCL with a small structural
+  parser, YAML with the `yaml` package). All of them share `utils/declaration-lookup.ts`, which
+  decides found / missing / ambiguous.
+- `exclusions.ts`: applies `references.exclusions` and reports unused ones.
+- `sources.ts`: walks the project; disk and in-memory inputs are filtered by the same globs
+  (picomatch).
 
 ## Core Validation Logic
 

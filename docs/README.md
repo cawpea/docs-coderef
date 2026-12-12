@@ -10,6 +10,7 @@ Start here if you want to use the tool:
 - [CLI Usage](user-guide/cli-usage.md) - Command-line interface
 - [Configuration](user-guide/configuration.md) - Configuration options
 - [CODE_REF Syntax](user-guide/code-ref-syntax.md) - Reference syntax guide
+- [Reference Check](user-guide/reference-check.md) - Existence check for references (docs → code, code → docs)
 
 ## For Contributors
 

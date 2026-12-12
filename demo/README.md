@@ -130,6 +130,23 @@ npx docs-coderef validate demo/docs/mixed/combined-patterns.md
 
 Expected result: ⚠️ Some errors, some successes
 
+### 4. Reference Check (`refcheck/`)
+
+`docs-coderef check` verifies that what references point to exists, without code blocks
+(see [Reference Check](../docs/user-guide/reference-check.md)). Each directory is its own
+project root with a `.docs-coderefrc.json`:
+
+- **refcheck/valid/**: docs → code references (full paths, short paths resolved through the
+  paragraph or by file name, HCL nested keys) and code → docs references (quote, `@ref`, `§N`).
+  One reference records a removed function and is excluded with a reason.
+- **refcheck/invalid/**: the same project with each target broken (renamed symbol, line numbers,
+  missing file, changed sentence, removed anchor, renumbered section, missing HCL key).
+
+```bash
+npm run demo:check:valid    # ✅ passes, and lists the excluded reference
+npm run demo:check:invalid  # ❌ 7 errors (intentional)
+```
+
 ## Example Commands
 
 ### Validation

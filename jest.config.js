@@ -10,6 +10,8 @@ module.exports = {
     'scripts/**/*.ts',
     '!src/**/*.d.ts',
     '!src/**/*.test.ts',
+    '!src/**/test-helpers.ts', // テスト用の補助
+
     '!src/cli/**/*.ts', // CLI はカバレッジから除外（統合テストで検証）
     '!scripts/**/*.test.ts',
     '!scripts/lib/types.ts', // 型定義のみのファイルは除外

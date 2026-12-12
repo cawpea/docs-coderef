@@ -14,6 +14,8 @@ Validate and fix code references in markdown documentation
 - 📝 Interactive fix mode with colored diffs
 - 🎨 Beautiful diff display
 - 🚫 Ignore file support for excluding files
+- 🔗 Reference check: verify that symbols, sentences, anchors and sections that references
+  point to still exist — without copying code into documents ([guide](docs/user-guide/reference-check.md))
 
 ## Installation
 
@@ -34,6 +36,9 @@ npx docs-coderef fix
 
 # Auto-fix without prompts
 npx docs-coderef fix --auto
+
+# Check that references point to things that exist (configure "references" first)
+npx docs-coderef check
 ```
 
 ### Programmatic Usage

@@ -1,0 +1,177 @@
+/**
+ * Quote references: a document path followed by a sentence quoted verbatim.
+ *
+ * `` `docs/x.md` の「…」 ``, `[name](docs/x.md) の「…」`, and from inside the docs
+ * directory `[name](x.md) の「…」`. The check: the quoted text appears in the document.
+ *
+ * Rules kept on purpose (each changes the result if relaxed):
+ * - Only a narrow set of text may stand between the path and the quote (`gapPattern`).
+ * - Per path on a line, only the first quote is read.
+ * - A line read as a reference to the same document and text does not supply that text
+ *   (otherwise references could support each other). Neither does a line that quotes the
+ *   text right after a bare section number.
+ * - Every line of every source is read, including code and fenced blocks.
+ */
+
+import type { ResolvedQuoteKind } from '../presets';
+import type { Finding, Reference, SourceFile } from '../types';
+import { splitLines } from '../text';
+
+interface PathHit {
+  doc: string;
+  /** Offset in the line where the path match starts */
+  start: number;
+  /** Offset in the line where the text after the path starts */
+  restStart: number;
+}
+
+export interface QuoteContext {
+  kind: ResolvedQuoteKind;
+  docsDir: string;
+}
+
+/** Inside of the first balanced quote at the start of `rest`, or null if not closed. */
+function balancedQuote(rest: string, open: string, close: string): string | null {
+  if (!rest.startsWith(open)) return null;
+  let depth = 0;
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
+    if (ch === open) depth++;
+    else if (ch === close) {
+      depth--;
+      if (depth === 0) return rest.slice(open.length, i);
+    }
+  }
+  return null;
+}
+
+function globalRegExp(source: string): RegExp {
+  return new RegExp(source, 'g');
+}
+
+/**
+ * Document paths on a line, and where the text after each starts.
+ *
+ * One `)` right after the path is skipped (the end of a markdown link — or of any
+ * parenthesis). Relative links are read only from sources inside the docs directory.
+ */
+function pathsIn(from: string, line: string, ctx: QuoteContext): PathHit[] {
+  const out: PathHit[] = [];
+  for (const match of line.matchAll(globalRegExp(ctx.kind.docPathPattern))) {
+    const start = match.index ?? 0;
+    let restStart = start + match[0].length;
+    if (line[restStart] === ')') restStart++;
+    out.push({ doc: match[0], start, restStart });
+  }
+  if (!from.startsWith(`${ctx.docsDir}/`)) return out;
+  for (const match of line.matchAll(globalRegExp(ctx.kind.relativeLinkPattern))) {
+    const name = match[1];
+    if (name === undefined) continue;
+    const start = match.index ?? 0;
+    out.push({ doc: `${ctx.docsDir}/${name}`, start, restStart: start + match[0].length });
+  }
+  return out;
+}
+
+/** Read `gap + quote` after a path. Returns the quote and where it ends, or null. */
+function quoteAfterGap(rest: string, ctx: QuoteContext): { quote: string; end: number } | null {
+  const open = rest.indexOf(ctx.kind.quoteOpen);
+  if (open < 0) return null;
+  if (!new RegExp(ctx.kind.gapPattern).test(rest.slice(0, open))) return null;
+  const quote = balancedQuote(rest.slice(open), ctx.kind.quoteOpen, ctx.kind.quoteClose);
+  if (quote === null) return null;
+  return {
+    quote,
+    end: open + ctx.kind.quoteOpen.length + quote.length + ctx.kind.quoteClose.length,
+  };
+}
+
+/**
+ * Extract quote references.
+ */
+export function extractQuoteReferences(files: SourceFile[], ctx: QuoteContext): Reference[] {
+  const out: Reference[] = [];
+  for (const file of files) {
+    const lines = splitLines(file.text);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      for (const hit of pathsIn(file.path, line, ctx)) {
+        const found = quoteAfterGap(line.slice(hit.restStart), ctx);
+        if (found === null) continue;
+        out.push({
+          kind: 'quote',
+          from: file.path,
+          line: i + 1,
+          column: hit.start + 1,
+          raw: line.slice(hit.start, hit.restStart + found.end),
+          target: { doc: hit.doc, quote: found.quote },
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Whether the line quotes `quote` right after a bare section number (`§5.4 の「…」`). */
+function quotedAfterBareSection(line: string, quote: string, ctx: QuoteContext): boolean {
+  const at = line.indexOf(`${ctx.kind.quoteOpen}${quote}${ctx.kind.quoteClose}`);
+  if (at < 0) return false;
+  const before = line.slice(0, at);
+  const section = before.lastIndexOf(ctx.kind.sectionMark);
+  if (section < 0) return false;
+  return new RegExp(ctx.kind.gapPattern).test(before.slice(section));
+}
+
+/**
+ * Verify quote references against the documents.
+ *
+ * @param docText text of a document, or null when it does not exist
+ */
+export function verifyQuoteReferences(
+  references: Reference[],
+  docText: (doc: string) => string | null,
+  ctx: QuoteContext
+): Finding[] {
+  const findings: Finding[] = [];
+  const pointersByDoc = new Map<string, Reference[]>();
+
+  const pointersIn = (doc: string, text: string): Reference[] => {
+    let pointers = pointersByDoc.get(doc);
+    if (!pointers) {
+      pointers = extractQuoteReferences([{ path: doc, text }], ctx);
+      pointersByDoc.set(doc, pointers);
+    }
+    return pointers;
+  };
+
+  for (const reference of references) {
+    const doc = reference.target.doc ?? '';
+    const quote = reference.target.quote ?? '';
+    const text = docText(doc);
+    if (text === null) {
+      findings.push({
+        code: 'DOC_NOT_FOUND',
+        message: `Referenced document not found: ${doc}`,
+        reference,
+      });
+      continue;
+    }
+    const pointing = new Set(
+      pointersIn(doc, text)
+        .filter((p) => p.target.doc === doc && p.target.quote === quote)
+        .map((p) => p.line)
+    );
+    const supplied = splitLines(text).some(
+      (line, i) =>
+        line.includes(quote) && !pointing.has(i + 1) && !quotedAfterBareSection(line, quote, ctx)
+    );
+    if (!supplied) {
+      findings.push({
+        code: 'QUOTE_NOT_FOUND',
+        message: `Quoted text not found in ${doc}: ${ctx.kind.quoteOpen}${quote}${ctx.kind.quoteClose}`,
+        reference,
+      });
+    }
+  }
+  return findings;
+}
