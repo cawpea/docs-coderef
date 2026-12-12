@@ -59,11 +59,11 @@ function findNodeAtLine(ast: TSESTree.Program, targetLine: number): TSESTree.Nod
           if (Array.isArray(value)) {
             value.forEach((child) => {
               if (child && typeof child === 'object' && 'type' in child) {
-                visit(child as TSESTree.Node);
+                visit(child);
               }
             });
           } else if ('type' in value) {
-            visit(value as TSESTree.Node);
+            visit(value);
           }
         }
       }
@@ -144,11 +144,11 @@ function findParentScope(ast: TSESTree.Program, targetNode: TSESTree.Node): TSES
         if (Array.isArray(value)) {
           value.forEach((child) => {
             if (child && typeof child === 'object' && 'type' in child) {
-              visit(child as TSESTree.Node, depth + 1);
+              visit(child, depth + 1);
             }
           });
         } else if ('type' in value) {
-          visit(value as TSESTree.Node, depth + 1);
+          visit(value, depth + 1);
         }
       }
     }
