@@ -65,11 +65,11 @@
   },
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",
-    "@semantic-release/commit-analyzer": "^11.1.0",
+    "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/git": "^10.0.1",
-    "@semantic-release/github": "^9.2.6",
-    "@semantic-release/npm": "^11.0.2",
-    "@semantic-release/release-notes-generator": "^12.1.0",
+    "@semantic-release/github": "^12.0.11",
+    "@semantic-release/npm": "^13.2.0",
+    "@semantic-release/release-notes-generator": "^14.1.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.10.1",
     "@typescript-eslint/eslint-plugin": "^8.75.0",
@@ -81,7 +81,7 @@
     "lint-staged": "^16.2.7",
     "prettier": "^3.4.2",
     "rollup": "^4.54.0",
-    "semantic-release": "^23.0.0",
+    "semantic-release": "^25.0.9",
     "ts-jest": "^29.4.5",
     "tsup": "^8.0.0",
     "tsx": "^4.19.2",
@@ -106,5 +106,20 @@
     "*.{js,json,md}": [
       "prettier --write"
     ]
+  },
+  "overrides": {
+    "@jest/reporters": {
+      "glob": "^14.0.9"
+    },
+    "jest-config": {
+      "glob": "^14.0.9"
+    },
+    "jest-runtime": {
+      "glob": "^14.0.9"
+    },
+    "test-exclude": {
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.12"
+    }
   }
 }
