@@ -288,6 +288,8 @@ describe('quote references in a docs directory with subdirectories', () => {
           '[設計](docs/design.md) の「通行証は」',
           '[設計](/docs/design.md) の「通行証は」',
           '[設計](./docs/design.md) の「通行証は」',
+          '[設計](/./docs/design.md) の「通行証は」',
+          '[設計](././docs/design.md) の「通行証は」',
         ].join('\n'),
         'src/a.ts': '// `docs/design.md` の「通行証は」\n// `docs/gone.md` §1\n',
         'README.md': '[設計](design.md) の「幻の文」\n',
@@ -304,6 +306,8 @@ describe('quote references in a docs directory with subdirectories', () => {
       'quote docs/other.md:7 docs/design.md',
       'quote docs/other.md:8 docs/design.md',
       'quote docs/other.md:9 docs/design.md',
+      'quote docs/other.md:10 docs/design.md',
+      'quote docs/other.md:11 docs/design.md',
       'quote src/a.ts:1 docs/design.md',
       'section src/a.ts:2 docs/gone.md',
     ]);
