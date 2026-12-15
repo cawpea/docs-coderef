@@ -145,6 +145,108 @@ describe('quote references (code/docs → docs)', () => {
   });
 });
 
+describe('quote references in a docs directory with subdirectories', () => {
+  const quoteTargets = (result: ReturnType<typeof run>) =>
+    result.references.filter((r) => r.kind === 'quote').map((r) => r.target.doc);
+
+  it.each([
+    ['a sibling (A-1)', 'docs/sandbox/a.md', 'b.md', 'docs/sandbox/b.md'],
+    ['a sibling with ./ (A-1)', 'docs/sandbox/a.md', './b.md', 'docs/sandbox/b.md'],
+    ['the parent directory (A-2)', 'docs/sandbox/a.md', '../glossary.md', 'docs/glossary.md'],
+    ['a cousin (A-2)', 'docs/sandbox/a.md', '../reference/c.md', 'docs/reference/c.md'],
+    ['a subdirectory (A-3)', 'docs/README.md', 'sandbox/a.md', 'docs/sandbox/a.md'],
+    ['a flat sibling', 'docs/README.md', 'b.md', 'docs/b.md'],
+  ])('resolves a link to %s from the directory of the source', (_label, from, link, doc) => {
+    const result = run({ [from]: `[x](${link}) の「本文」\n`, [doc]: '本文はここ。\n' }, PRESET);
+    expect(quoteTargets(result)).toEqual([doc]);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('positive control: fails when the quoted text is not in the resolved document', () => {
+    const result = run(
+      {
+        'docs/sandbox/a.md': '[x](../glossary.md) の「本文」\n',
+        'docs/glossary.md': '別の文。\n',
+        // Same text in the wrongly resolved place must not make it pass.
+        'docs/sandbox/glossary.md': '本文はここ。\n',
+      },
+      PRESET
+    );
+    expect(codes(result)).toEqual(['QUOTE_NOT_FOUND docs/sandbox/a.md:1']);
+  });
+
+  it('reports a missing document through a subdirectory (A-4)', () => {
+    const result = run(
+      { 'docs/sandbox/a.md': '[x](missing.md) の「本文」\n', 'docs/missing.md': '本文\n' },
+      PRESET
+    );
+    expect(codes(result)).toEqual(['DOC_NOT_FOUND docs/sandbox/a.md:1']);
+    expect(result.findings[0].message).toContain('docs/sandbox/missing.md');
+  });
+
+  it('does not read a link that leaves the project root (A-6)', () => {
+    const result = run({ 'docs/a.md': '[x](../../x.md) の「本文」\n' }, PRESET);
+    expect(result.references).toEqual([]);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('reads a link out of the docs directory that stays inside the root', () => {
+    const result = run(
+      { 'docs/a.md': '[x](../NOTES.md) の「本文」\n', 'NOTES.md': '本文はここ。\n' },
+      PRESET
+    );
+    expect(quoteTargets(result)).toEqual(['NOTES.md']);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('reads document paths with subdirectories from code', () => {
+    const result = run(
+      {
+        'docs/sandbox/a.md': '## 3. 境界\n\n本文はここ。\n',
+        'src/a.ts': '// `docs/sandbox/a.md` の「本文」\n// `docs/sandbox/a.md` §4\n',
+      },
+      PRESET
+    );
+    expect(quoteTargets(result)).toEqual(['docs/sandbox/a.md']);
+    expect(codes(result)).toEqual(['SECTION_NOT_FOUND src/a.ts:2']);
+  });
+
+  it('keeps the results on a flat docs directory (A-5)', () => {
+    const result = run(
+      {
+        'docs/design.md': DESIGN,
+        'docs/other.md': [
+          '[設計](design.md) の「通行証は」',
+          '[設計](./design.md) の「処理は 10 分で打ち切る」',
+          '[設計](/design.md) の「幻の文」',
+          '[無い](gone.md) の「何か」',
+          '`docs/design.md` §3.2 の「通行証は」',
+          '`docs/design.md` の「幻の文」',
+        ].join('\n'),
+        'src/a.ts': '// `docs/design.md` の「通行証は」\n// `docs/gone.md` §1\n',
+        'README.md': '[設計](design.md) の「幻の文」\n',
+      },
+      PRESET
+    );
+    expect(result.references.map((r) => `${r.kind} ${r.from}:${r.line} ${r.target.doc}`)).toEqual([
+      'quote docs/other.md:1 docs/design.md',
+      'quote docs/other.md:2 docs/design.md',
+      'quote docs/other.md:3 docs/design.md',
+      'quote docs/other.md:4 docs/gone.md',
+      'quote docs/other.md:5 docs/design.md',
+      'quote docs/other.md:6 docs/design.md',
+      'quote src/a.ts:1 docs/design.md',
+      'section src/a.ts:2 docs/gone.md',
+    ]);
+    expect(codes(result)).toEqual([
+      'QUOTE_NOT_FOUND docs/other.md:3',
+      'DOC_NOT_FOUND docs/other.md:4',
+      'QUOTE_NOT_FOUND docs/other.md:6',
+      'DOC_NOT_FOUND src/a.ts:2',
+    ]);
+  });
+});
+
 describe('anchor references (@ref)', () => {
   const src = '// 根拠は @ref:c-timeout。\n';
 

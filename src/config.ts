@@ -50,9 +50,13 @@ export interface SymbolKindConfig {
  */
 export interface QuoteKindConfig {
   kind: 'quote';
-  /** Document path. Default: `<docsDir>/<file>.md`. */
+  /** Document path. Default: `<docsDir>/<file>.md`, subdirectories allowed. */
   docPathPattern?: string;
-  /** Relative link read only from sources inside docsDir. Group 1 is the file name. */
+  /**
+   * Relative link read only from sources inside docsDir. Group 1 is the path, resolved from
+   * the directory of the file it is written in (`./` and `../` allowed; a leading `/` means
+   * docsDir). Links that leave the project root are not read.
+   */
   relativeLinkPattern?: string;
   /** What may appear between the path and the opening quote. */
   gapPattern?: string;

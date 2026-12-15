@@ -4,6 +4,10 @@
  * `` `docs/x.md` の「…」 ``, `[name](docs/x.md) の「…」`, and from inside the docs
  * directory `[name](x.md) の「…」`. The check: the quoted text appears in the document.
  *
+ * A relative link is resolved from the directory of the file it is written in
+ * (`docs/a/x.md` → `](../y.md)` is `docs/y.md`), so the docs directory may have
+ * subdirectories. A link that leaves the project root is not read.
+ *
  * Rules kept on purpose (each changes the result if relaxed):
  * - Only a narrow set of text may stand between the path and the quote (`gapPattern`).
  * - Per path on a line, only the first quote is read.
@@ -13,6 +17,9 @@
  * - Every line of every source is read, including code and fenced blocks.
  */
 
+import * as path from 'path';
+
+import { normalizeWrittenPath } from '../path-resolution';
 import type { ResolvedQuoteKind } from '../presets';
 import type { Finding, Reference, SourceFile } from '../types';
 import { splitLines } from '../text';
@@ -50,10 +57,25 @@ function globalRegExp(source: string): RegExp {
 }
 
 /**
+ * The document a relative link in `from` points to, relative to the project root.
+ *
+ * The link is joined to the directory of `from` first and normalized afterwards, so that
+ * `../x.md` from a subdirectory is not mistaken for leaving the root. A link starting with
+ * `/` is read from the docs directory. Returns null when the link leaves the project root.
+ */
+export function resolveRelativeLink(from: string, link: string, docsDir: string): string | null {
+  const joined = link.startsWith('/')
+    ? `${docsDir}${link}`
+    : path.posix.join(path.posix.dirname(from), link);
+  return normalizeWrittenPath(joined);
+}
+
+/**
  * Document paths on a line, and where the text after each starts.
  *
  * One `)` right after the path is skipped (the end of a markdown link — or of any
- * parenthesis). Relative links are read only from sources inside the docs directory.
+ * parenthesis). Relative links are read only from sources inside the docs directory, and
+ * are resolved from the directory of `from`.
  */
 function pathsIn(from: string, line: string, ctx: QuoteContext): PathHit[] {
   const out: PathHit[] = [];
@@ -65,10 +87,12 @@ function pathsIn(from: string, line: string, ctx: QuoteContext): PathHit[] {
   }
   if (!from.startsWith(`${ctx.docsDir}/`)) return out;
   for (const match of line.matchAll(globalRegExp(ctx.kind.relativeLinkPattern))) {
-    const name = match[1];
-    if (name === undefined) continue;
+    const link = match[1];
+    if (link === undefined) continue;
+    const doc = resolveRelativeLink(from, link, ctx.docsDir);
+    if (doc === null) continue;
     const start = match.index ?? 0;
-    out.push({ doc: `${ctx.docsDir}/${name}`, start, restStart: start + match[0].length });
+    out.push({ doc, start, restStart: start + match[0].length });
   }
   return out;
 }
