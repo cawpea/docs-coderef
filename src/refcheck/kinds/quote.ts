@@ -63,7 +63,7 @@ function globalRegExp(source: string): RegExp {
  * `../x.md` from a subdirectory is not mistaken for leaving the root. A link starting with
  * `/` is read from the docs directory. Returns null when the link leaves the project root.
  */
-export function resolveRelativeLink(from: string, link: string, docsDir: string): string | null {
+function resolveRelativeLink(from: string, link: string, docsDir: string): string | null {
   const joined = link.startsWith('/')
     ? `${docsDir}${link}`
     : path.posix.join(path.posix.dirname(from), link);
@@ -74,25 +74,34 @@ export function resolveRelativeLink(from: string, link: string, docsDir: string)
  * Document paths on a line, and where the text after each starts.
  *
  * One `)` right after the path is skipped (the end of a markdown link — or of any
- * parenthesis). Relative links are read only from sources inside the docs directory, and
- * are resolved from the directory of `from`.
+ * parenthesis). A document path is normalized (`docs/a/../b.md` is `docs/b.md`). Relative
+ * links are read only from sources inside the docs directory, and are resolved from the
+ * directory of `from`. A relative link that overlaps a document path on the same line
+ * (`](docs/b.md)`, `](/docs/b.md)`) is not read again: the document path already covers it.
  */
 function pathsIn(from: string, line: string, ctx: QuoteContext): PathHit[] {
   const out: PathHit[] = [];
+  const docPathSpans: [number, number][] = [];
   for (const match of line.matchAll(globalRegExp(ctx.kind.docPathPattern))) {
     const start = match.index ?? 0;
-    let restStart = start + match[0].length;
+    const end = start + match[0].length;
+    docPathSpans.push([start, end]);
+    const doc = normalizeWrittenPath(match[0]);
+    if (doc === null) continue;
+    let restStart = end;
     if (line[restStart] === ')') restStart++;
-    out.push({ doc: match[0], start, restStart });
+    out.push({ doc, start, restStart });
   }
   if (!from.startsWith(`${ctx.docsDir}/`)) return out;
   for (const match of line.matchAll(globalRegExp(ctx.kind.relativeLinkPattern))) {
     const link = match[1];
     if (link === undefined) continue;
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (docPathSpans.some(([s, e]) => s < end && start < e)) continue;
     const doc = resolveRelativeLink(from, link, ctx.docsDir);
     if (doc === null) continue;
-    const start = match.index ?? 0;
-    out.push({ doc, start, restStart: start + match[0].length });
+    out.push({ doc, start, restStart: end });
   }
   return out;
 }

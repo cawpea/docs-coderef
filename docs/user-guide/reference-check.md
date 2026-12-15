@@ -107,6 +107,8 @@ your own resolvers through the API (see below).
   resolved from the directory of the file they are written in, so `docsDir` may have
   subdirectories: in `docs/sandbox/a.md`, `](b.md)` is `docs/sandbox/b.md` and
   `](../glossary.md)` is `docs/glossary.md`. A link that leaves the project root is not read.
+  Even in a flat `docsDir`, a link out of `docsDir` that stays inside the root (`](../README.md)`
+  from `docs/a.md`) is read and checked.
 - Document paths may include subdirectories (`` `docs/sandbox/a.md` の「…」 ``).
 - Per document path on a line, only the first quote is read.
 - The quoted text may be a fragment of a sentence (substring match).
