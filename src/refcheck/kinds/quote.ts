@@ -80,7 +80,7 @@ function resolveRelativeLink(from: string, link: string, docsDir: string): strin
  *
  * When a document path and a relative link overlap on the same line, one of them is read:
  * - the document path, when it starts where the link's path starts, or right after its
- *   leading `/` (`](docs/b.md)`, `](/docs/b.md)`);
+ *   leading `/` or `./` (`](docs/b.md)`, `](/docs/b.md)`, `](./docs/b.md)`);
  * - the relative link otherwise, when the document path starts in the middle of the link's
  *   path (`](api-docs/a.md)` is not `docs/a.md`).
  */
@@ -102,7 +102,7 @@ function pathsIn(from: string, line: string, ctx: QuoteContext): PathHit[] {
       const start = match.index ?? 0;
       const end = start + match[0].length;
       const linkStart = start + match[0].indexOf(link);
-      const pathStart = link.startsWith('/') ? linkStart + 1 : linkStart;
+      const pathStart = linkStart + (/^\.?\//.exec(link)?.[0].length ?? 0);
       const overlapping = docHits.filter((d) => d.start < end && start < d.end);
       if (overlapping.some((d) => d.start === linkStart || d.start === pathStart)) continue;
       for (const d of overlapping) d.hit = null;

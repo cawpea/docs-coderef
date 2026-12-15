@@ -111,7 +111,7 @@ your own resolvers through the API (see below).
   from `docs/a.md`) is read and checked.
 - A link starting with `/` (`](/x.md)`) is read from `docsDir`: `docs/x.md`.
 - A link written from `docsDir` (`](docs/x.md)`) is read from the project root, whichever
-  directory it is written in: `docs/x.md`.
+  directory it is written in: `docs/x.md`. `./docs/x.md` is read the same way.
 - Document paths may include subdirectories (`` `docs/sandbox/a.md` の「…」 ``).
 - Per document path on a line, only the first quote is read.
 - The quoted text may be a fragment of a sentence (substring match).

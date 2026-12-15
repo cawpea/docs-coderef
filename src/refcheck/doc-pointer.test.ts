@@ -236,6 +236,18 @@ describe('quote references in a docs directory with subdirectories', () => {
     expect(codes(result)).toEqual(['QUOTE_NOT_FOUND docs/b.md:1', 'QUOTE_NOT_FOUND src/a.ts:1']);
   });
 
+  it('reads a link starting with ./ and the docs directory from the project root', () => {
+    const result = run(
+      {
+        'docs/sandbox/a.md': '[x](./docs/x.md) の「本文」\n',
+        'docs/x.md': '本文はここ。\n',
+      },
+      PRESET
+    );
+    expect(quoteTargets(result)).toEqual(['docs/x.md']);
+    expect(result.findings).toEqual([]);
+  });
+
   it('reads a link whose path contains the docs directory name as the relative link', () => {
     const result = run(
       {
@@ -275,6 +287,7 @@ describe('quote references in a docs directory with subdirectories', () => {
           '`docs/design.md` の「幻の文」',
           '[設計](docs/design.md) の「通行証は」',
           '[設計](/docs/design.md) の「通行証は」',
+          '[設計](./docs/design.md) の「通行証は」',
         ].join('\n'),
         'src/a.ts': '// `docs/design.md` の「通行証は」\n// `docs/gone.md` §1\n',
         'README.md': '[設計](design.md) の「幻の文」\n',
@@ -290,6 +303,7 @@ describe('quote references in a docs directory with subdirectories', () => {
       'quote docs/other.md:6 docs/design.md',
       'quote docs/other.md:7 docs/design.md',
       'quote docs/other.md:8 docs/design.md',
+      'quote docs/other.md:9 docs/design.md',
       'quote src/a.ts:1 docs/design.md',
       'section src/a.ts:2 docs/gone.md',
     ]);
