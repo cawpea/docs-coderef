@@ -236,6 +236,32 @@ describe('quote references in a docs directory with subdirectories', () => {
     expect(codes(result)).toEqual(['QUOTE_NOT_FOUND docs/b.md:1', 'QUOTE_NOT_FOUND src/a.ts:1']);
   });
 
+  it('reads a link whose path contains the docs directory name as the relative link', () => {
+    const result = run(
+      {
+        'docs/README.md': '[x](api-docs/a.md) の「本文」\n',
+        'docs/api-docs/a.md': '本文はここ。\n',
+        'docs/a.md': '別の文。\n',
+      },
+      PRESET
+    );
+    expect(quoteTargets(result)).toEqual(['docs/api-docs/a.md']);
+    expect(result.findings).toEqual([]);
+  });
+
+  it('positive control: a link containing the docs directory name is not checked against docs/a.md', () => {
+    const result = run(
+      {
+        'docs/README.md': '[x](api-docs/a.md) の「本文」\n',
+        'docs/api-docs/a.md': '別の文。\n',
+        // Same text in the document the inner `docs/a.md` would point to must not make it pass.
+        'docs/a.md': '本文はここ。\n',
+      },
+      PRESET
+    );
+    expect(codes(result)).toEqual(['QUOTE_NOT_FOUND docs/README.md:1']);
+  });
+
   it('keeps the results on a flat docs directory (A-5)', () => {
     const result = run(
       {

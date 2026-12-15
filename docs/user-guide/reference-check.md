@@ -109,6 +109,9 @@ your own resolvers through the API (see below).
   `](../glossary.md)` is `docs/glossary.md`. A link that leaves the project root is not read.
   Even in a flat `docsDir`, a link out of `docsDir` that stays inside the root (`](../README.md)`
   from `docs/a.md`) is read and checked.
+- A link starting with `/` (`](/x.md)`) is read from `docsDir`: `docs/x.md`.
+- A link written from `docsDir` (`](docs/x.md)`) is read from the project root, whichever
+  directory it is written in: `docs/x.md`.
 - Document paths may include subdirectories (`` `docs/sandbox/a.md` の「…」 ``).
 - Per document path on a line, only the first quote is read.
 - The quoted text may be a fragment of a sentence (substring match).

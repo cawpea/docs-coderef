@@ -76,34 +76,44 @@ function resolveRelativeLink(from: string, link: string, docsDir: string): strin
  * One `)` right after the path is skipped (the end of a markdown link — or of any
  * parenthesis). A document path is normalized (`docs/a/../b.md` is `docs/b.md`). Relative
  * links are read only from sources inside the docs directory, and are resolved from the
- * directory of `from`. A relative link that overlaps a document path on the same line
- * (`](docs/b.md)`, `](/docs/b.md)`) is not read again: the document path already covers it.
+ * directory of `from`.
+ *
+ * When a document path and a relative link overlap on the same line, one of them is read:
+ * - the document path, when it starts where the link's path starts, or right after its
+ *   leading `/` (`](docs/b.md)`, `](/docs/b.md)`);
+ * - the relative link otherwise, when the document path starts in the middle of the link's
+ *   path (`](api-docs/a.md)` is not `docs/a.md`).
  */
 function pathsIn(from: string, line: string, ctx: QuoteContext): PathHit[] {
-  const out: PathHit[] = [];
-  const docPathSpans: [number, number][] = [];
+  const docHits: { hit: PathHit | null; start: number; end: number }[] = [];
   for (const match of line.matchAll(globalRegExp(ctx.kind.docPathPattern))) {
     const start = match.index ?? 0;
     const end = start + match[0].length;
-    docPathSpans.push([start, end]);
     const doc = normalizeWrittenPath(match[0]);
-    if (doc === null) continue;
     let restStart = end;
     if (line[restStart] === ')') restStart++;
-    out.push({ doc, start, restStart });
+    docHits.push({ hit: doc === null ? null : { doc, start, restStart }, start, end });
   }
-  if (!from.startsWith(`${ctx.docsDir}/`)) return out;
-  for (const match of line.matchAll(globalRegExp(ctx.kind.relativeLinkPattern))) {
-    const link = match[1];
-    if (link === undefined) continue;
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    if (docPathSpans.some(([s, e]) => s < end && start < e)) continue;
-    const doc = resolveRelativeLink(from, link, ctx.docsDir);
-    if (doc === null) continue;
-    out.push({ doc, start, restStart: end });
+  const linkHits: PathHit[] = [];
+  if (from.startsWith(`${ctx.docsDir}/`)) {
+    for (const match of line.matchAll(globalRegExp(ctx.kind.relativeLinkPattern))) {
+      const link = match[1];
+      if (link === undefined) continue;
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      const linkStart = start + match[0].indexOf(link);
+      const pathStart = link.startsWith('/') ? linkStart + 1 : linkStart;
+      const overlapping = docHits.filter((d) => d.start < end && start < d.end);
+      if (overlapping.some((d) => d.start === linkStart || d.start === pathStart)) continue;
+      for (const d of overlapping) d.hit = null;
+      const doc = resolveRelativeLink(from, link, ctx.docsDir);
+      if (doc === null) continue;
+      linkHits.push({ doc, start, restStart: end });
+    }
   }
-  return out;
+  const out: PathHit[] = [];
+  for (const d of docHits) if (d.hit !== null) out.push(d.hit);
+  return out.concat(linkHits);
 }
 
 /** Read `gap + quote` after a path. Returns the quote and where it ends, or null. */
