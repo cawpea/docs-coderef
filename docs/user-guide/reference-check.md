@@ -103,7 +103,16 @@ your own resolvers through the API (see below).
 - The document path, then optionally a section number and `の`, then the quoted text, all on
   one line. Anything else between the path and the quote makes the line not a reference
   (`gapPattern`).
-- Relative links (`[x](other.md) の「…」`) are read only from sources inside `docsDir`.
+- Relative links (`[x](other.md) の「…」`) are read only from sources inside `docsDir`. They are
+  resolved from the directory of the file they are written in, so `docsDir` may have
+  subdirectories: in `docs/sandbox/a.md`, `](b.md)` is `docs/sandbox/b.md` and
+  `](../glossary.md)` is `docs/glossary.md`. A link that leaves the project root is not read.
+  Even in a flat `docsDir`, a link out of `docsDir` that stays inside the root (`](../README.md)`
+  from `docs/a.md`) is read and checked.
+- A link starting with `/` (`](/x.md)`) is read from `docsDir`: `docs/x.md`.
+- A link written from `docsDir` (`](docs/x.md)`) is read from the project root, whichever
+  directory it is written in: `docs/x.md`. `./docs/x.md` is read the same way.
+- Document paths may include subdirectories (`` `docs/sandbox/a.md` の「…」 ``).
 - Per document path on a line, only the first quote is read.
 - The quoted text may be a fragment of a sentence (substring match).
 - **A line read as a reference to the same document and text does not supply that text**, so

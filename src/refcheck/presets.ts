@@ -61,9 +61,19 @@ function presetKinds(name: string): ReferenceKindConfig[] {
   }
 }
 
+/** One path segment of a document path. */
+const SEGMENT = '[A-Za-z0-9._-]+';
+
+/** `<docsDir>/<file>.md`, with any number of subdirectories in between. */
 function docPathPattern(docsDir: string): string {
-  return `${escapeRegExp(docsDir)}\\/[A-Za-z0-9._-]+\\.md`;
+  return `${escapeRegExp(docsDir)}\\/(?:${SEGMENT}\\/)*${SEGMENT}\\.md`;
 }
+
+/**
+ * `](<path>.md)` — group 1 is the path, relative to the directory of the file it is written in.
+ * `.` and `..` are read as segments, so `./x.md` and `../x.md` are captured whole.
+ */
+const RELATIVE_LINK_PATTERN = `\\]\\((\\/?(?:${SEGMENT}\\/)*${SEGMENT}\\.md)\\)`;
 
 function resolveKind(kind: ReferenceKindConfig, docsDir: string): ResolvedKind {
   switch (kind.kind) {
@@ -79,7 +89,7 @@ function resolveKind(kind: ReferenceKindConfig, docsDir: string): ResolvedKind {
       return {
         kind: 'quote',
         docPathPattern: kind.docPathPattern ?? docPathPattern(docsDir),
-        relativeLinkPattern: kind.relativeLinkPattern ?? '\\]\\(\\.?\\/?([A-Za-z0-9._-]+\\.md)\\)',
+        relativeLinkPattern: kind.relativeLinkPattern ?? RELATIVE_LINK_PATTERN,
         gapPattern: kind.gapPattern ?? JA_POINTER_GAP,
         quoteOpen: kind.quoteOpen ?? '「',
         quoteClose: kind.quoteClose ?? '」',
