@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1](https://github.com/cawpea/docs-coderef/compare/v0.5.0...v0.5.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* resolve relative doc links from the referring file's directory ([d8d7ad4](https://github.com/cawpea/docs-coderef/commit/d8d7ad414ee75869579eec9e816c09196af229f6)), closes [#46](https://github.com/cawpea/docs-coderef/issues/46)
+
 # [0.5.0](https://github.com/cawpea/docs-coderef/compare/v0.4.1...v0.5.0) (2026-12-12)
 
 
